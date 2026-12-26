@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XMetrics — TweetHunter + SquidX Analytics</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: { surface: { 950: '#050505', 900: '#0f0f10', 800: '#1a1a1c', 700: '#2a2a2e' } }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #09060d; color: #f5f3f7; overflow-x: hidden; }
+    #scrollProgress { position: fixed; top: 0; left: 0; height: 3px; width: 0%; z-index: 60; background: linear-gradient(90deg, #9333ea, #d946ef, #fb7185, #fbbf24); box-shadow: 0 0 16px rgba(217,70,239,0.52); transition: width 0.08s linear; }
+    .ambient-bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+    .grid-overlay { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px); background-size: 28px 28px; mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%); -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%); }
+    #particlesCanvas { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.4; }
+    .orb { position: absolute; border-radius: 9999px; filter: blur(95px); opacity: 0.28; will-change: transform; }
+    .orb-1 { width: 560px; height: 560px; top: -170px; left: -120px; background: radial-gradient(circle, rgba(168,85,247,0.58), rgba(107,33,168,0.26) 55%, transparent 75%); animation: floatA 18s ease-in-out infinite alternate; }
+    .orb-2 { width: 500px; height: 500px; top: 10%; right: -140px; background: radial-gradient(circle, rgba(217,70,239,0.46), rgba(134,25,143,0.2) 55%, transparent 75%); animation: floatB 22s ease-in-out infinite alternate; }
+    .orb-3 { width: 480px; height: 480px; bottom: -160px; left: 28%; background: radial-gradient(circle, rgba(244,63,94,0.36), rgba(245,158,11,0.16) 52%, transparent 75%); opacity: 0.3; animation: floatC 20s ease-in-out infinite alternate; }
+    @keyframes floatA { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(85px,55px) scale(1.12); } }
+    @keyframes floatB { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(-75px,85px) scale(1.08); } }
+    @keyframes floatC { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(55px,-65px) scale(1.15); } }
+    .title-gradient { background: linear-gradient(110deg, #ffffff 8%, #e9d5ff 36%, #f0abfc 62%, #fda4af 82%, #ffffff 98%); background-size: 220% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: textShimmer 6s linear infinite; }
+    @keyframes textShimmer { to { background-position: 220% center; } }
+    @keyframes iconBreathe { 0%,100% { box-shadow: 0 0 20px -2px rgba(168,85,247,0.42); } 50% { box-shadow: 0 0 34px 2px rgba(217,70,239,0.55); } }
+    .brand-breathe { animation: iconBreathe 4s ease-in-out infinite; }
+    .orbit-border { position: relative; border-radius: 1.5rem; padding: 1.5px; background: rgba(255,255,255,0.08); box-shadow: 0 20px 60px -25px rgba(255,255,255,0.14); overflow: hidden; }
+    .orbit-border::before { content: ""; position: absolute; inset: -150%; background: conic-gradient(from 0deg, transparent 0deg, transparent 235deg, rgba(147,51,234,0.75) 275deg, rgba(217,70,239,0.85) 310deg, rgba(251,113,133,0.75) 338deg, rgba(252,211,77,0.55) 352deg, transparent 360deg); animation: orbitRotate 7s linear infinite; pointer-events: none; z-index: 0; }
+    @keyframes orbitRotate { to { transform: rotate(360deg); } }
+    .orbit-border > .glass-card { position: relative; z-index: 2; border: none; background: linear-gradient(180deg, rgba(18,18,20,0.96), rgba(8,8,10,0.98)); }
+    .glass-card { position: relative; background: linear-gradient(180deg, rgba(24,24,27,0.86), rgba(10,10,12,0.94)); border: 1px solid rgba(255,255,255,0.09); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 10px 35px -15px rgba(0,0,0,0.72), inset 0 1px 0 rgba(255,255,255,0.06); transition: transform 0.24s ease-out, border-color 0.28s ease, box-shadow 0.28s ease; overflow: hidden; }
+    .glass-card::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; background: radial-gradient(290px circle at var(--mx,50%) var(--my,50%), rgba(217,70,239,0.12), rgba(251,113,133,0.05) 42%, transparent 68%); }
+    .glass-card:hover::before { opacity: 1; }
+    .kpi-card:hover { border-color: rgba(217,70,239,0.45); box-shadow: 0 20px 42px -16px rgba(217,70,239,0.18), inset 0 1px 0 rgba(255,255,255,0.14); transform: translateY(-3px); }
+    .btn-glow { background: linear-gradient(135deg, #7e22ce, #c026d3 52%, #e11d48); box-shadow: 0 10px 28px -8px rgba(192,38,211,0.56); transition: transform 0.2s ease, box-shadow 0.25s ease, filter 0.2s ease; }
+    .btn-glow:hover:not(:disabled) { transform: translateY(-1.5px); filter: brightness(1.09); box-shadow: 0 14px 36px -6px rgba(217,70,239,0.58); }
+    .sheen { position: relative; overflow: hidden; }
+    .sheen::after { content: ""; position: absolute; top: -50%; left: -80%; width: 55%; height: 200%; background: linear-gradient(120deg, transparent, rgba(255,255,255,0.28), transparent); transform: skewX(-22deg); pointer-events: none; opacity: 0; }
+    .sheen:hover::after { opacity: 1; animation: sheenSweep 0.8s cubic-bezier(0.22,1,0.36,1) forwards; }
+    @keyframes sheenSweep { 0% { left: -80%; } 100% { left: 135%; } }
+    .scan-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, #9333ea, #e879f9, #fb7185, #fbbf24, transparent); background-size: 200% 100%; animation: scanMove 1.2s linear infinite; }
+    @keyframes scanMove { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .scroll-anim { opacity: 0; transform: translateY(30px) scale(0.97); filter: blur(4px); transition: opacity 0.68s cubic-bezier(0.22,1,0.36,1), transform 0.68s cubic-bezier(0.22,1,0.36,1), filter 0.68s ease; will-change: opacity, transform, filter; }
+    .scroll-anim-left { transform: translateX(-34px) scale(0.97); }
+    .scroll-anim-right { transform: translateX(34px) scale(0.97); }
+    .scroll-anim.in-view { opacity: 1; transform: translate(0,0) scale(1); filter: blur(0); }
+    .stagger-1 { transition-delay: 0.05s; } .stagger-2 { transition-delay: 0.12s; } .stagger-3 { transition-delay: 0.19s; } .stagger-4 { transition-delay: 0.26s; }
+    .pulse-dot { position: relative; display: inline-flex; width: 8px; height: 8px; }
+    .pulse-dot::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: pulseRing 1.8s ease-out infinite; }
+    @keyframes pulseRing { 0% { transform: scale(0.85); opacity: 0.85; } 100% { transform: scale(2.2); opacity: 0; } }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    .spin { animation: spinSlow 0.9s linear infinite; }
+    .format-bar-fill { transition: width 0.85s cubic-bezier(0.22,1,0.36,1); }
+    #scrollTopBtn { opacity: 0; pointer-events: none; transform: translateY(16px) scale(0.92); transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22,1,0.36,1); }
+    #scrollTopBtn.visible { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+    .heat-cell { transition: transform 0.18s ease, filter 0.18s ease; }
+    .heat-cell:hover { transform: scale(1.12); filter: brightness(1.25); z-index: 5; position: relative; }
+    .squidx-shot { border-radius: 0.75rem; width: 100%; height: auto; display: block; object-fit: contain; image-rendering: auto; }
+
+    /* Smooth trailing mouse spotlight halo */
+    #cursorHalo {
+      position: fixed;
+      width: 420px;
+      height: 420px;
+      border-radius: 9999px;
+      pointer-events: none;
+      z-index: 0;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(192, 38, 211, 0.13) 0%, rgba(251, 113, 133, 0.06) 36%, transparent 70%);
+      transition: opacity 0.4s ease;
+      opacity: 0;
+      will-change: left, top;
+    }
+
+    /* Rotating silver ring around profile avatar */
+    .avatar-ring {
+      position: relative;
+      padding: 2px;
+      border-radius: 1.05rem;
+      background: conic-gradient(from 0deg, rgba(147,51,234,0.22), rgba(232,121,249,0.95), rgba(251,113,133,0.88), rgba(252,211,77,0.75), rgba(244,244,245,0.5), rgba(147,51,234,0.22));
+      animation: avatarSpin 5s linear infinite;
+      box-shadow: 0 0 28px -6px rgba(217, 70, 239, 0.44);
+    }
+    @keyframes avatarSpin { to { transform: rotate(360deg); } }
+    .avatar-ring-inner {
+      position: relative;
+      z-index: 2;
+      animation: avatarCounterSpin 5s linear infinite;
+    }
+    @keyframes avatarCounterSpin { to { transform: rotate(-360deg); } }
+
+    /* Tactile click ripple */
+    .ripple-wave {
+      position: absolute;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.32);
+      transform: scale(0);
+      animation: rippleOut 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      pointer-events: none;
+    }
+    @keyframes rippleOut {
+      to { transform: scale(3.6); opacity: 0; }
+    }
+
+    /* Subtle float on scroll-to-top button when visible */
+    @keyframes subtleBob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-4px) scale(1.02); }
+    }
+    #scrollTopBtn.visible {
+      animation: subtleBob 3.2s ease-in-out infinite;
+    }
+
+    /* Crisp spring reveal upgrade */
+    .scroll-anim {
+      transition: opacity 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+                  filter 0.72s ease;
+    }
+
+    /* Subtle glowing underline shimmer on header border */
+    header {
+      position: relative;
+    }
+    header::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: -1px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(168,85,247,0.6), rgba(217,70,239,0.75), rgba(251,113,133,0.65), transparent);
+      background-size: 200% 100%;
+      animation: scanMove 4.5s linear infinite;
+      pointer-events: none;
+    }
+
+    /* Smooth status banner slide-in */
+    @keyframes bannerSlide {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    #statusBanner:not(.hidden) {
+      animation: bannerSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-fuchsia-500/35 selection:text-white">
+  <div id="scrollProgress" aria-hidden="true"></div>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div>
+  </div>
+  <div class="grid-overlay" aria-hidden="true"></div>
+  <canvas id="particlesCanvas" aria-hidden="true"></canvas>
+  <div id="cursorHalo" aria-hidden="true"></div>
+
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8 relative z-10">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-zinc-800/80">
+      <div class="flex items-center gap-3.5">
+        <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-purple-600 via-fuchsia-500 to-rose-500 flex items-center justify-center brand-breathe ring-1 ring-white/25">
+          <i data-lucide="bar-chart-3" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight title-gradient">XMetrics</h1>
+          <p class="text-xs sm:text-sm text-zinc-400">Combined TweetHunter &amp; SquidX Analytics</p>
+        </div>
+      </div>
+
+      <span id="runtimeBadge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium bg-zinc-900/90 text-zinc-200 border border-zinc-700/80 backdrop-blur-md self-start sm:self-auto">
+        <span class="pulse-dot rounded-full bg-fuchsia-400 text-fuchsia-400"></span>
+        Flask + Playwright Backend
+      </span>
+    </header>
+
+    <!-- Search Input Panel -->
+    <div class="orbit-border" style="opacity: 1;">
+      <section class="glass-card rounded-[22px] p-5 sm:p-6">
+        <form id="analyzeForm" novalidate class="relative z-10 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <label for="usernameInput" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Username</label>
+              <div class="relative group">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 z-20 pointer-events-none text-zinc-400 group-focus-within:text-zinc-200 transition">
+                  <i data-lucide="at-sign" class="w-4 h-4"></i>
+                </span>
+                <input id="usernameInput" type="text" tabindex="0" placeholder="e.g. handle" autocomplete="off"
+                  class="relative z-10 w-full pl-10 pr-4 py-3.5 rounded-2xl bg-zinc-950 border border-zinc-700/90 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-400/45 focus:border-fuchsia-400/70 transition cursor-text" />
+              </div>
+            </div>
+            <div>
+              <label for="urlInput" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Profile URL</label>
+              <div class="relative group">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 z-20 pointer-events-none text-zinc-400 group-focus-within:text-zinc-200 transition">
+                  <i data-lucide="link" class="w-4 h-4"></i>
+                </span>
+                <input id="urlInput" type="text" inputmode="url" tabindex="0" placeholder="https://x.com/handle" autocomplete="off"
+                  class="relative z-10 w-full pl-10 pr-4 py-3.5 rounded-2xl bg-zinc-950 border border-zinc-700/90 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-400/45 focus:border-fuchsia-400/70 transition cursor-text" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-0.5">
+            <button id="analyzeBtn" type="submit"
+              class="btn-glow sheen inline-flex items-center justify-center gap-2 px-7 py-3 rounded-2xl text-white font-bold text-sm cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed shrink-0">
+              <span id="analyzeIcon"><i data-lucide="sparkles" class="w-4 h-4"></i></span>
+              <span id="analyzeBtnText">Analyze Profile</span>
+            </button>
+          </div>
+        </form>
+
+        <div id="statusBanner" class="hidden mt-4 rounded-2xl px-4 py-3 text-xs sm:text-sm border whitespace-pre-line"></div>
+        <div id="loadingBar" class="hidden scan-bar"></div>
+      </section>
+    </div>
+
+    <!-- Active Profile Bar -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="avatar-ring shrink-0"><div id="avatarBadge" class="avatar-ring-inner relative overflow-hidden h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-gradient-to-br from-purple-800 via-zinc-900 to-zinc-950 flex items-center justify-center text-white font-extrabold text-lg"><span id="avatarText">@</span><img id="avatarImg" class="hidden w-full h-full object-cover" alt="Profile picture" /></div></div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="profileHandle" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">No profile selected</h2>
+            <span id="sourceBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800/80 text-zinc-300 border border-zinc-700">Ready</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-1 text-xs text-zinc-400">
+            <a id="profileLink" href="https://x.com" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-200 inline-flex items-center gap-1 transition">
+              <span>Enter a username or URL above</span>
+              <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="copyBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-surface-800/90 hover:bg-surface-700 text-zinc-200 border border-zinc-700/80 transition cursor-pointer">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Summary</span>
+        </button>
+        <button id="exportBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-surface-800/90 hover:bg-surface-700 text-zinc-200 border border-zinc-700/80 transition cursor-pointer">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Export JSON</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ PART A: TWEETHUNTER DATA ============ -->
+    <div class="space-y-6">
+
+      <!-- Reach -->
+      <section class="space-y-3">
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-fuchsia-300/90 scroll-anim">
+          <i data-lucide="trending-up" class="w-3.5 h-3.5 text-fuchsia-400"></i><span>Reach</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-card kpi-card scroll-anim stagger-1 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Total Views</div>
+            <div id="thTotalViews" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">—</div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-2 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Avg Views / Post</div>
+            <div id="thAvgViews" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">—</div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-3 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Median Views / Post</div>
+            <div id="thMedianViews" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">—</div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-4 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Avg Views / Followers</div>
+            <div id="thViewsRatio" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">—</div>
+            <div id="thViewsRatioBench" class="text-xs text-zinc-400 mt-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Engagement -->
+      <section class="space-y-3">
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300/90 scroll-anim">
+          <i data-lucide="message-square" class="w-3.5 h-3.5 text-amber-400"></i><span>Engagement</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="glass-card kpi-card scroll-anim stagger-1 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Total Engagements</div>
+            <div id="thTotalEng" class="text-2xl font-extrabold text-white mt-2">—</div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-2 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Avg Eng. / Post</div>
+            <div id="thAvgEng" class="text-2xl font-extrabold text-white mt-2">—</div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-3 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Median Eng. / Post</div>
+            <div id="thMedianEng" class="text-2xl font-extrabold text-white mt-2">—</div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-4 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Avg Eng. / Followers</div>
+            <div id="thEngRatio" class="text-2xl font-extrabold text-white mt-2">—</div>
+            <div id="thEngRatioBench" class="text-xs text-zinc-400 mt-1"></div>
+          </div>
+          <div class="glass-card kpi-card scroll-anim stagger-4 rounded-2xl p-5">
+            <div class="text-xs text-zinc-400">Engagement Rate</div>
+            <div id="thEngRate" class="text-2xl font-extrabold text-white mt-2">—</div>
+            <div id="thEngRateBench" class="text-xs text-zinc-400 mt-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Best & Worst Performing Posts -->
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="glass-card sheen scroll-anim scroll-anim-left stagger-1 rounded-2xl p-5 border-fuchsia-500/30">
+          <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-fuchsia-300 mb-2.5 px-2.5 py-1 rounded-full bg-fuchsia-500/12 border border-fuchsia-500/30">
+            <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>Top Performing
+          </div>
+          <p id="thTopText" class="text-sm text-zinc-100 leading-relaxed break-words">—</p>
+          <div id="thTopEng" class="text-xs font-semibold text-fuchsia-300/90 mt-3">—</div>
+        </div>
+        <div class="glass-card sheen scroll-anim scroll-anim-right stagger-2 rounded-2xl p-5">
+          <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-200/85 mb-2.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/25">
+            <i data-lucide="arrow-down-right" class="w-3.5 h-3.5"></i>Lowest Performing
+          </div>
+          <p id="thLowText" class="text-sm text-zinc-200 leading-relaxed break-words">—</p>
+          <div id="thLowEng" class="text-xs font-semibold text-amber-200/80 mt-3">—</div>
+        </div>
+      </section>
+
+      <!-- TweetHunter Visual Graphs -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card scroll-anim scroll-anim-left stagger-1 rounded-3xl p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h4 class="text-sm font-semibold text-white">Average vs. Median Views</h4>
+            <span class="text-xs text-zinc-400">TweetHunter Reach</span>
+          </div>
+          <div class="relative h-64"><canvas id="thViewsChart"></canvas></div>
+        </div>
+        <div class="glass-card scroll-anim scroll-anim-right stagger-2 rounded-3xl p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h4 class="text-sm font-semibold text-white">Average vs. Median Engagements</h4>
+            <span class="text-xs text-zinc-400">TweetHunter Engagement</span>
+          </div>
+          <div class="relative h-64"><canvas id="thEngChart"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ PART B: SQUIDX DATA ============ -->
+    <div class="space-y-6 pt-2">
+
+      <!-- 2 Sparkline KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="glass-card kpi-card scroll-anim stagger-1 rounded-2xl p-5 flex flex-col justify-between min-h-[160px]">
+          <div>
+            <div class="flex items-center gap-2 text-xs font-medium text-zinc-300"><i data-lucide="calendar" class="w-4 h-4 text-fuchsia-400"></i><span>Posts per week</span></div>
+            <div id="sqPpw" class="text-3xl font-extrabold text-white mt-2">—</div>
+            <div id="sqPpwSub" class="text-xs text-zinc-400 mt-1">Waiting for profile</div>
+          </div>
+          <svg id="sparkPpw" class="w-full h-9 mt-2 overflow-visible" viewBox="0 0 180 40" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="glass-card kpi-card scroll-anim stagger-2 rounded-2xl p-5 flex flex-col justify-between min-h-[160px]">
+          <div>
+            <div class="flex items-center gap-2 text-xs font-medium text-zinc-300"><i data-lucide="clock" class="w-4 h-4 text-rose-400"></i><span>Longest gap</span></div>
+            <div id="sqLongestGap" class="text-3xl font-extrabold text-white mt-2">—</div>
+            <div id="sqLongestGapSub" class="text-xs text-zinc-400 mt-1">Waiting for profile</div>
+          </div>
+          <svg id="sparkGap" class="w-full h-9 mt-2 overflow-visible" viewBox="0 0 180 40" preserveAspectRatio="none"></svg>
+        </div>
+      </section>
+
+      <!-- Rhythm -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card scroll-anim scroll-anim-left stagger-1 rounded-3xl p-5 sm:p-6">
+          <div id="hdrWhenTheyPost" class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="clock-3" class="w-4 h-4 text-zinc-400"></i><span>When they post</span></div>
+            <span class="text-xs text-zinc-500">Day × Hour</span>
+          </div>
+          <img id="imgWhenTheyPost" class="hidden squidx-shot" alt="When they post from SquidX" />
+          <div id="whenHeatmap" class="space-y-1.5"></div>
+          <div id="ftrWhenTheyPost" class="flex justify-between pl-10 pr-1 pt-2 text-[11px] text-zinc-500"><span>00</span><span>04</span><span>08</span><span>12</span><span>16</span><span>20</span></div>
+        </div>
+        <div class="glass-card scroll-anim scroll-anim-right stagger-2 rounded-3xl p-5 sm:p-6">
+          <div id="hdrPostsPerWeek" class="flex items-center justify-between mb-4">
+            <h4 class="text-sm font-semibold text-white">Posts per week</h4>
+            <span class="text-xs text-zinc-400">Last 8 weeks</span>
+          </div>
+          <img id="imgPostsPerWeek" class="hidden squidx-shot" alt="Posts per week from SquidX" />
+          <div id="weeklyChartWrap" class="relative h-64"><canvas id="weeklyChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- Posts per day -->
+      <section class="glass-card scroll-anim rounded-3xl p-5 sm:p-6">
+        <div id="hdrPostsPerDay" class="flex items-center justify-between mb-4">
+          <h4 class="text-sm font-semibold text-white">Posts per day</h4>
+          <span class="text-xs text-zinc-400">Last 6 weeks, your local time</span>
+        </div>
+        <img id="imgPostsPerDay" class="hidden squidx-shot" alt="Posts per day from SquidX" />
+        <div id="dailyCalendarWrap" class="overflow-x-auto">
+          <div class="min-w-[540px]">
+            <div class="grid grid-cols-8 gap-2 text-center text-xs text-zinc-400 mb-2">
+              <div></div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+            </div>
+            <div id="dailyCalendar" class="space-y-2"></div>
+            <div class="flex items-center justify-end gap-1.5 mt-4 text-[11px] text-zinc-400">
+              <span>Less</span>
+              <span class="w-3 h-3 rounded-sm bg-zinc-900 border border-zinc-800"></span>
+              <span class="w-3 h-3 rounded-sm bg-purple-900"></span>
+              <span class="w-3 h-3 rounded-sm bg-purple-600"></span>
+              <span class="w-3 h-3 rounded-sm bg-fuchsia-500"></span>
+              <span class="w-3 h-3 rounded-sm bg-amber-300"></span>
+              <span>More</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Visibility -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 glass-card scroll-anim scroll-anim-left stagger-1 rounded-3xl p-5 sm:p-6">
+          <div id="hdrViewsPerPost" class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h4 class="text-sm font-semibold text-white">Views per post</h4>
+            <div class="flex items-center gap-3 text-xs text-zinc-400">
+              <span id="medianLegend" class="hidden px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/30">Median —</span>
+              <span>Last 30 posts, oldest to newest</span>
+            </div>
+          </div>
+          <img id="imgViewsPerPost" class="hidden squidx-shot" alt="Views per post from SquidX" />
+          <div id="viewsPostChartWrap" class="relative h-72"><canvas id="viewsPostChart"></canvas></div>
+        </div>
+        <div class="glass-card scroll-anim scroll-anim-right stagger-2 rounded-3xl p-5 sm:p-6 flex flex-col">
+          <div>
+            <h4 class="text-sm font-semibold text-white">What works, by format</h4>
+            <p class="text-xs text-zinc-400 mt-0.5">Median views and share of posts</p>
+          </div>
+          <div id="formatBreakdown" class="mt-6 space-y-5 flex-1 flex flex-col justify-center"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <button id="scrollTopBtn" type="button" aria-label="Scroll to top"
+    class="fixed bottom-6 left-6 z-50 h-11 w-11 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 flex items-center justify-center shadow-2xl backdrop-blur-md cursor-pointer">
+    <i data-lucide="arrow-up" class="w-4 h-4"></i>
+  </button>
+  <div id="toast" class="hidden fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-2xl bg-zinc-900/95 text-white text-xs font-semibold border border-zinc-700 shadow-2xl backdrop-blur-md"></div>
+
+  <script>
+    let currentProfile = null;
+    let weeklyChart = null;
+    let viewsPostChart = null;
+
+    document.addEventListener('mousemove', (e) => {
+      document.querySelectorAll('.glass-card').forEach((card) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+        card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+      });
+    });
+
+    function extractUsername(raw) {
+      const text = (raw || '').trim();
+      if (!text) return '';
+      if (text.startsWith('@')) return text.slice(1).split('/')[0].split('?')[0];
+      if (text.includes('x.com/') || text.includes('twitter.com/')) {
+        try {
+          const url = new URL(text.startsWith('http') ? text : 'https://' + text);
+          return (url.pathname.split('/').filter(Boolean)[0] || '').replace(/^@/, '');
+        } catch { return text.split('/')[0]; }
+      }
+      return text.split('/')[0].split('?')[0];
+    }
+
+    function formatCompact(n) {
+      if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
+      const v = Number(n);
+      if (v >= 1e9) return (v / 1e9).toFixed(1) + 'B';
+      if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+      if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+      return Math.round(v).toString();
+    }
+
+    function animateValue(elId, displayText, duration = 680) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (!displayText || displayText === '—') { el.textContent = '—'; return; }
+      const m = String(displayText).trim().match(/^([+-]?\d+(?:\.\d+)?)([KMBkmb%]?)(.*)$/);
+      if (!m) { el.textContent = displayText; return; }
+      const target = parseFloat(m[1]);
+      const suffix = (m[2] || '') + (m[3] || '');
+      const decimals = (m[1].split('.')[1] || '').length;
+      const start = performance.now();
+      if (el._rafId) cancelAnimationFrame(el._rafId);
+      function tick(now) {
+        const p = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - p, 4);
+        el.textContent = (target * eased).toFixed(decimals) + suffix;
+        if (p < 1) el._rafId = requestAnimationFrame(tick);
+        else el.textContent = displayText;
+      }
+      el._rafId = requestAnimationFrame(tick);
+    }
+
+    function drawSparkline(svgId, series) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      const data = Array.isArray(series) && series.length > 1 ? series : [0,0,0,0,0,0];
+      const max = Math.max(...data, 1), min = Math.min(...data, 0), range = max - min || 1;
+      const step = 180 / (data.length - 1);
+      const pts = data.map((v, i) => [i * step, 36 - ((v - min) / range) * 30]);
+      const line = pts.map((p, i) => (i === 0 ? `M${p[0]},${p[1]}` : `L${p[0]},${p[1]}`)).join(' ');
+      const sc = svgId === 'sparkPpw' ? '#e879f9' : '#fb7185';
+      svg.innerHTML = `<defs><linearGradient id="g-${svgId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${sc}" stop-opacity="0.34"/><stop offset="100%" stop-color="${sc}" stop-opacity="0"/></linearGradient></defs><path d="${line} L180,40 L0,40 Z" fill="url(#g-${svgId})"/><path d="${line}" fill="none" stroke="${sc}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+
+    function renderHeatmap(matrix) {
+      const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      const levels = ['bg-zinc-900/90 border border-zinc-800/70','bg-purple-950/95 border border-purple-900/70','bg-purple-700/85 border border-purple-500/45','bg-fuchsia-600/85 border border-fuchsia-400/55','bg-rose-400 border border-rose-300/60','bg-amber-300 border border-amber-200/80'];
+      const data = Array.isArray(matrix) && matrix.length === 7 ? matrix : Array.from({ length: 7 }, () => Array(12).fill(0));
+      document.getElementById('whenHeatmap').innerHTML = days.map((day, dIdx) => `
+        <div class="flex items-center gap-1.5">
+          <span class="w-8 text-[11px] text-zinc-400 shrink-0">${day}</span>
+          <div class="grid grid-cols-12 gap-1.5 flex-1">${data[dIdx].map((v) => `<div class="heat-cell h-4 rounded-[4px] ${levels[Math.min(5, Math.max(0, Math.round(v)))]}"></div>`).join('')}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderCalendar(matrix) {
+      const now = new Date();
+      const dayOfWeek = (now.getDay() + 6) % 7;
+      const start = new Date(now);
+      start.setDate(now.getDate() - dayOfWeek - 35);
+      const data = Array.isArray(matrix) && matrix.length === 6 ? matrix : Array.from({ length: 6 }, () => Array(7).fill(0));
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      let out = '';
+      for (let w = 0; w < 6; w++) {
+        const ws = new Date(start); ws.setDate(start.getDate() + w * 7);
+        out += `<div class="grid grid-cols-8 gap-2 items-stretch"><div class="flex items-center text-xs text-zinc-400">${months[ws.getMonth()]} ${ws.getDate()}</div>`;
+        for (let d = 0; d < 7; d++) {
+          const cd = new Date(ws); cd.setDate(ws.getDate() + d);
+          const c = data[w]?.[d] || 0;
+          const lbl = cd.getDate() === 1 ? `${months[cd.getMonth()]} 1` : String(cd.getDate());
+          let cls = 'bg-zinc-900/90 border-zinc-800/80 text-zinc-500', ccls = 'text-zinc-500';
+          if (c >= 8) { cls = 'bg-amber-300 border-amber-200 text-black'; ccls = 'text-black font-bold'; }
+          else if (c >= 6) { cls = 'bg-rose-400 border-rose-300 text-black'; ccls = 'text-black font-bold'; }
+          else if (c >= 4) { cls = 'bg-fuchsia-600/85 border-fuchsia-400/70 text-white'; ccls = 'text-white font-bold'; }
+          else if (c >= 2) { cls = 'bg-purple-700/85 border-purple-500/60 text-purple-50'; ccls = 'text-purple-50 font-semibold'; }
+          else if (c === 1) { cls = 'bg-purple-950/90 border-purple-800/80 text-purple-200'; ccls = 'text-purple-200 font-semibold'; }
+          out += `<div class="heat-cell h-14 rounded-lg border p-1.5 flex flex-col justify-between ${cls}"><span class="text-[10px] leading-none">${lbl}</span><span class="text-xs text-right leading-none ${ccls}">${c > 0 ? 'x' + c : ''}</span></div>`;
+        }
+        out += `</div>`;
+      }
+      document.getElementById('dailyCalendar').innerHTML = out;
+    }
+
+    function renderFormats(formats) {
+      const items = Array.isArray(formats) && formats.length ? formats : [
+        { label: 'Text only', views: '—', views_num: 0, share: '' },
+        { label: 'With a link', views: '—', views_num: 0, share: '' },
+        { label: 'Image', views: '—', views_num: 0, share: '' },
+        { label: 'Video', views: '—', views_num: 0, share: '' }
+      ];
+      const maxV = Math.max(...items.map((x) => Number(x.views_num) || 0), 1);
+      const fmtGrads = [
+        'from-purple-600 via-fuchsia-500 to-fuchsia-300',
+        'from-fuchsia-600 via-pink-500 to-rose-300',
+        'from-rose-500 via-orange-400 to-amber-300',
+        'from-zinc-400 via-purple-300 to-white'
+      ];
+      document.getElementById('formatBreakdown').innerHTML = items.map((x, idx) => {
+        const pct = x.views_num > 0 ? Math.max(8, Math.round((x.views_num / maxV) * 100)) : 0;
+        const grad = fmtGrads[idx % fmtGrads.length];
+        return `<div class="space-y-1.5"><div class="flex items-baseline justify-between gap-2 text-xs"><span class="font-semibold text-white">${x.label}</span><span class="text-zinc-400">${x.views}${x.share ? ' · ' + x.share : ''}</span></div><div class="w-full h-2.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden"><div class="format-bar-fill h-full rounded-full bg-gradient-to-r ${grad}" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    }
+
+    function renderWeeklyChart(weekly) {
+      const ctx = document.getElementById('weeklyChart').getContext('2d');
+      const data = Array.isArray(weekly) && weekly.length ? weekly : Array(8).fill(0);
+      if (weeklyChart) weeklyChart.destroy();
+      const grad = ctx.createLinearGradient(0, 0, 0, 240);
+      grad.addColorStop(0, '#e879f9'); grad.addColorStop(1, 'rgba(126,34,206,0.30)');
+      weeklyChart = new Chart(ctx, {
+        type: 'bar',
+        data: { labels: data.map((_, i) => `W${i+1}`), datasets: [{ data, backgroundColor: grad, borderRadius: 8, borderSkipped: false, maxBarThickness: 28 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 750, easing: 'easeOutQuart' }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#09090b', borderColor: 'rgba(255,255,255,0.18)', borderWidth: 1 } }, scales: { x: { ticks: { color: '#a1a1aa', font: { size: 11 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#a1a1aa', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.08)' } } } }
+      });
+    }
+
+    function renderViewsPostChart(viewsArr, medNum, medLbl) {
+      const ctx = document.getElementById('viewsPostChart').getContext('2d');
+      const data = Array.isArray(viewsArr) && viewsArr.length ? viewsArr : Array(30).fill(0);
+      const med = Number(medNum) || 0;
+      const ml = document.getElementById('medianLegend');
+      if (med > 0) { ml.textContent = 'Median ' + (medLbl || formatCompact(med)); ml.classList.remove('hidden'); } else { ml.classList.add('hidden'); }
+      if (viewsPostChart) viewsPostChart.destroy();
+      viewsPostChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.map((_, i) => i + 1),
+          datasets: [
+            { label: 'Views', data, backgroundColor: data.map((v) => (med > 0 && v >= med ? 'rgba(232,121,249,0.9)' : 'rgba(126,34,206,0.38)')), borderRadius: 4, maxBarThickness: 18 },
+            ...(med > 0 ? [{ label: 'Median', type: 'line', data: data.map(() => med), borderColor: '#fcd34d', borderWidth: 1.6, borderDash: [5,5], pointRadius: 0, fill: false }] : [])
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 750, easing: 'easeOutQuart' }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#09090b', borderColor: 'rgba(255,255,255,0.18)', borderWidth: 1, callbacks: { label: (c) => `${c.dataset.label}: ${formatCompact(c.raw)}` } } }, scales: { x: { ticks: { color: '#71717a', maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#a1a1aa', font: { size: 11 }, callback: (v) => formatCompact(v) }, grid: { color: 'rgba(255,255,255,0.08)' } } } }
+      });
+    }
+
+    function buildDemoProfile(username) {
+      const handle = extractUsername(username) || 'profile';
+      let seed = 0;
+      for (let i = 0; i < handle.length; i++) seed += (i + 1) * handle.toLowerCase().charCodeAt(i);
+      const totalV = 1200000 + ((seed * 45000) % 9500000);
+      const avgV = Math.round(totalV / 5), medV = Math.round(avgV * (0.74 + (seed % 20) / 100));
+      const er = Number((0.9 + ((seed % 320) / 100)).toFixed(2));
+      const totalE = Math.round(totalV * (er / 100)), avgE = Math.round(totalE / 5), medE = Math.round(avgE * 0.85);
+      const vpf = Number((0.6 + ((seed % 450) / 100)).toFixed(2)), epf = Number((vpf * (er / 100)).toFixed(2));
+      const ppw = Number((4.5 + ((seed % 320) / 10)).toFixed(1)), aw = 2 + (seed % 7);
+      const sqMed = 12000 + ((seed * 3457) % 620000), bestV = Math.round(sqMed * (2.6 + (seed % 25) / 10));
+      const rr = Number((0.4 + ((seed % 42) / 10)).toFixed(1)), fol = Math.round(sqMed / (rr / 100));
+      return {
+        username: handle, profile_url: 'https://x.com/' + handle, source_mode: 'demo', errors: {},
+        tweethunter: {
+          total_views: formatCompact(totalV), avg_views: formatCompact(avgV), median_views: formatCompact(medV),
+          avg_views_per_follower: vpf.toFixed(2) + '%', avg_views_per_follower_benchmark: vpf < 2.5 ? 'below avg' : 'above avg',
+          total_engagements: formatCompact(totalE), avg_engagements: formatCompact(avgE), median_engagements: formatCompact(medE),
+          avg_engagements_per_follower: epf.toFixed(2) + '%', avg_engagements_per_follower_benchmark: epf < 0.1 ? 'below avg' : 'above avg',
+          engagement_rate: er.toFixed(2) + '%', engagement_rate_benchmark: er < 2.0 ? 'below avg' : 'above avg',
+          top_post: { text: `Top sample post for @${handle}.`, engagements: `${formatCompact(avgE * 1.9)} engagements` },
+          lowest_post: { text: `Lowest sample post for @${handle}.`, engagements: `${formatCompact(Math.max(400, avgE * 0.32))} engagements` }
+        },
+        squidx: {
+          posts_per_week: String(ppw), posts_per_week_sub: `Active in ${aw} of the last 8 weeks.`,
+          median_views: formatCompact(sqMed), median_views_num: sqMed, median_views_sub: `Best post reached ${formatCompact(bestV)}.`,
+          reach_rate: rr + '%', reach_rate_sub: `Of ${formatCompact(fol)} followers see a typical post.`,
+          longest_gap: `${1 + (seed % 6)} days`, longest_gap_sub: `Last post ${2 + (seed % 20)} hours ago.`,
+          weekly_posts: Array.from({ length: 8 }, (_, i) => i < 8 - aw ? 0 : Math.max(1, Math.round(ppw * (0.6 + ((seed + i * 7) % 70) / 100)))),
+          views_per_post: Array.from({ length: 30 }, (_, i) => i === seed % 30 ? bestV : Math.max(500, Math.round(sqMed * (0.28 + ((seed + i * 19) % 190) / 100)))),
+          posting_heatmap: Array.from({ length: 7 }, (_, d) => Array.from({ length: 12 }, (_, h) => ((seed + d * 3 + h * 5) % 4 === 0 ? 0 : (seed + d * 13 + h * 7) % 6))),
+          daily_calendar: Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => (w >= 6 - Math.min(4, aw) ? (seed + w * 11 + d * 5) % 9 : 0))),
+          formats: [
+            { label: 'Text only', views: `${formatCompact(sqMed * 1.85)} views`, views_num: Math.round(sqMed * 1.85), share: '28%' },
+            { label: 'With a link', views: `${formatCompact(sqMed * 0.94)} views`, views_num: Math.round(sqMed * 0.94), share: '22%' },
+            { label: 'Image', views: `${formatCompact(sqMed * 0.82)} views`, views_num: Math.round(sqMed * 0.82), share: '28%' },
+            { label: 'Video', views: `${formatCompact(sqMed * 0.68)} views`, views_num: Math.round(sqMed * 0.68), share: '22%' }
+          ]
+        }
+      };
+    }
+
+    function setPill(id, label, isOk) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = label;
+      el.className = isOk
+        ? 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-200 text-black border border-zinc-200'
+        : 'px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-700';
+    }
+
+    let thViewsChart = null;
+    let thEngChart = null;
+
+    function parseCompactVal(str) {
+      if (!str || str === '—') return 0;
+      const m = String(str).replace(/,/g, '').match(/([0-9.]+)\s*([KMBkmb]?)/);
+      if (!m) return 0;
+      let v = parseFloat(m[1]);
+      const s = (m[2] || '').toUpperCase();
+      if (s === 'K') v *= 1e3;
+      if (s === 'M') v *= 1e6;
+      if (s === 'B') v *= 1e9;
+      return v;
+    }
+
+    function renderThCharts(th) {
+      const avgV = parseCompactVal(th.avg_views), medV = parseCompactVal(th.median_views);
+      const avgE = parseCompactVal(th.avg_engagements), medE = parseCompactVal(th.median_engagements);
+      const opts = {
+        responsive: true, maintainAspectRatio: false,
+        animation: { duration: 750, easing: 'easeOutQuart' },
+        plugins: { legend: { display: false }, tooltip: { backgroundColor: '#09090b', borderColor: 'rgba(255,255,255,0.18)', borderWidth: 1, callbacks: { label: (c) => formatCompact(c.raw) } } },
+        scales: { x: { ticks: { color: '#a1a1aa', font: { size: 11 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#a1a1aa', font: { size: 11 }, callback: (v) => formatCompact(v) }, grid: { color: 'rgba(255,255,255,0.08)' } } }
+      };
+      const vc = document.getElementById('thViewsChart');
+      if (vc) {
+        const ctx = vc.getContext('2d');
+        if (thViewsChart) thViewsChart.destroy();
+        const g1 = ctx.createLinearGradient(0, 0, 0, 240); g1.addColorStop(0, '#e879f9'); g1.addColorStop(1, 'rgba(192,38,211,0.22)');
+        const g2 = ctx.createLinearGradient(0, 0, 0, 240); g2.addColorStop(0, '#9333ea'); g2.addColorStop(1, 'rgba(88,28,135,0.22)');
+        thViewsChart = new Chart(ctx, { type: 'bar', data: { labels: ['Avg Views / Post', 'Median Views / Post'], datasets: [{ data: [avgV, medV], backgroundColor: [g1, g2], borderRadius: 10, maxBarThickness: 72 }] }, options: opts });
+      }
+      const ec = document.getElementById('thEngChart');
+      if (ec) {
+        const ctx = ec.getContext('2d');
+        if (thEngChart) thEngChart.destroy();
+        const g1 = ctx.createLinearGradient(0, 0, 0, 240); g1.addColorStop(0, '#fb7185'); g1.addColorStop(1, 'rgba(225,29,72,0.20)');
+        const g2 = ctx.createLinearGradient(0, 0, 0, 240); g2.addColorStop(0, '#fbbf24'); g2.addColorStop(1, 'rgba(217,119,6,0.20)');
+        thEngChart = new Chart(ctx, { type: 'bar', data: { labels: ['Avg Eng. / Post', 'Median Eng. / Post'], datasets: [{ data: [avgE, medE], backgroundColor: [g1, g2], borderRadius: 10, maxBarThickness: 72 }] }, options: opts });
+      }
+    }
+
+    function renderCombined(data) {
+      currentProfile = data;
+      const avText = document.getElementById('avatarText');
+      const avImg = document.getElementById('avatarImg');
+      avText.textContent = (data.username || 'X').slice(0, 2).toUpperCase();
+      const picUrl = data.profile_pic || ('https://unavatar.io/x/' + encodeURIComponent(data.username || ''));
+      if (picUrl && data.username) {
+        avImg.onload = () => { avImg.classList.remove('hidden'); avText.classList.add('hidden'); };
+        avImg.onerror = () => { avImg.classList.add('hidden'); avText.classList.remove('hidden'); };
+        avImg.src = picUrl;
+      } else {
+        avImg.classList.add('hidden'); avText.classList.remove('hidden');
+      }
+      document.getElementById('profileHandle').textContent = '@' + data.username;
+      const link = document.getElementById('profileLink');
+      link.href = data.profile_url || ('https://x.com/' + data.username);
+      link.querySelector('span').textContent = 'x.com/' + data.username;
+
+      const sb = document.getElementById('sourceBadge');
+      sb.textContent = data.source_mode === 'live' ? 'Live' : 'Demo Data';
+      sb.className = data.source_mode === 'live'
+        ? 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-fuchsia-500/15 text-fuchsia-200 border border-fuchsia-500/35'
+        : 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/15 text-purple-200 border border-purple-500/35';
+
+      // TweetHunter
+      const th = data.tweethunter || {};
+      const hasTh = Boolean(data.tweethunter);
+      animateValue('thTotalViews', th.total_views || '—');
+      animateValue('thAvgViews', th.avg_views || '—');
+      animateValue('thMedianViews', th.median_views || '—');
+      animateValue('thViewsRatio', th.avg_views_per_follower || '—');
+      document.getElementById('thViewsRatioBench').textContent = th.avg_views_per_follower_benchmark || '';
+      animateValue('thTotalEng', th.total_engagements || '—');
+      animateValue('thAvgEng', th.avg_engagements || '—');
+      animateValue('thMedianEng', th.median_engagements || '—');
+      animateValue('thEngRatio', th.avg_engagements_per_follower || '—');
+      document.getElementById('thEngRatioBench').textContent = th.avg_engagements_per_follower_benchmark || '';
+      animateValue('thEngRate', th.engagement_rate || '—');
+      document.getElementById('thEngRateBench').textContent = th.engagement_rate_benchmark || '';
+      document.getElementById('thTopText').textContent = th.top_post?.text || '—';
+      document.getElementById('thTopEng').textContent = th.top_post?.engagements || '—';
+      document.getElementById('thLowText').textContent = th.lowest_post?.text || '—';
+      document.getElementById('thLowEng').textContent = th.lowest_post?.engagements || '—';
+      renderThCharts(th);
+
+      // SquidX
+      const sq = data.squidx || {};
+      const hasSq = Boolean(data.squidx);
+      animateValue('sqPpw', sq.posts_per_week || '—');
+      document.getElementById('sqPpwSub').textContent = sq.posts_per_week_sub || '—';
+      animateValue('sqLongestGap', sq.longest_gap || '—');
+      document.getElementById('sqLongestGapSub').textContent = sq.longest_gap_sub || '—';
+
+      drawSparkline('sparkPpw', sq.weekly_posts);
+      drawSparkline('sparkGap', (sq.weekly_posts || []).map((v) => (v === 0 ? 1 : 6)));
+      const imgs = sq.images || {};
+      const toggleShot = (imgId, fallbackElId, hdrId, src) => {
+        const imgEl = document.getElementById(imgId);
+        const fbEl = document.getElementById(fallbackElId);
+        const hdrEl = document.getElementById(hdrId);
+        if (!imgEl || !fbEl) return false;
+        if (src) {
+          imgEl.src = src;
+          imgEl.classList.remove('hidden');
+          fbEl.classList.add('hidden');
+          if (hdrEl) hdrEl.classList.add('hidden');
+          return true;
+        }
+        imgEl.classList.add('hidden');
+        fbEl.classList.remove('hidden');
+        if (hdrEl) hdrEl.classList.remove('hidden');
+        return false;
+      };
+      const whenFtr = document.getElementById('ftrWhenTheyPost');
+      if (toggleShot('imgWhenTheyPost', 'whenHeatmap', 'hdrWhenTheyPost', imgs.when_they_post)) {
+        if (whenFtr) whenFtr.classList.add('hidden');
+      } else {
+        if (whenFtr) whenFtr.classList.remove('hidden');
+        renderHeatmap(sq.posting_heatmap);
+      }
+      if (!toggleShot('imgPostsPerWeek', 'weeklyChartWrap', 'hdrPostsPerWeek', imgs.posts_per_week)) renderWeeklyChart(sq.weekly_posts);
+      if (!toggleShot('imgPostsPerDay', 'dailyCalendarWrap', 'hdrPostsPerDay', imgs.posts_per_day)) renderCalendar(sq.daily_calendar);
+      if (!toggleShot('imgViewsPerPost', 'viewsPostChartWrap', 'hdrViewsPerPost', imgs.views_per_post)) renderViewsPostChart(sq.views_per_post, sq.median_views_num, sq.median_views);
+      renderFormats(sq.formats);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.remove('hidden');
+      clearTimeout(window._tt); window._tt = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function showBanner(msg, isError = false) {
+      const b = document.getElementById('statusBanner');
+      b.className = 'mt-4 rounded-2xl px-4 py-3 text-xs sm:text-sm border whitespace-pre-line ' + (isError ? 'bg-zinc-900 border-zinc-600 text-zinc-100' : 'bg-zinc-900/80 border-zinc-700 text-zinc-200');
+      b.textContent = msg; b.classList.remove('hidden');
+    }
+
+    function hideBanner() { document.getElementById('statusBanner').classList.add('hidden'); }
+
+    function setLoading(loading, label) {
+      const btn = document.getElementById('analyzeBtn');
+      btn.disabled = loading;
+      document.getElementById('analyzeBtnText').textContent = label || 'Analyze Profile';
+      document.getElementById('loadingBar').classList.toggle('hidden', !loading);
+      document.getElementById('analyzeIcon').innerHTML = loading ? '<i data-lucide="loader-2" class="w-4 h-4 spin"></i>' : '<i data-lucide="sparkles" class="w-4 h-4"></i>';
+      lucide.createIcons();
+    }
+
+    async function runAnalyze(rawQuery) {
+      hideBanner();
+      setLoading(true, 'Fetching graphs & metrics...');
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: rawQuery, demo: false, show_browser: false, fetch_tweethunter: true, fetch_squidx: true })
+        });
+        const data = await res.json();
+        renderCombined(data);
+        const errs = data.errors || {};
+        const errLines = Object.entries(errs).map(([k, v]) => `${k}: ${v}`);
+        if (!res.ok) {
+          showBanner((data.error || 'Fetch failed.') + (errLines.length ? '\n' + errLines.join('\n') : ''), true);
+        } else if (errLines.length) {
+          showBanner('Partial success:\n' + errLines.join('\n'), true);
+        } else {
+          const warn = data.squidx?._chart_warning;
+          if (warn) showBanner(warn, true);
+          else showBanner(`Loaded live data & graphs for @${data.username}.`);
+        }
+      } catch (err) {
+        showBanner(err.message, true);
+      } finally {
+        setLoading(false, 'Analyze Profile');
+      }
+    }
+
+    const usernameInputEl = document.getElementById('usernameInput');
+    const urlInputEl = document.getElementById('urlInput');
+    usernameInputEl.addEventListener('focus', () => { if (urlInputEl.value.trim() && !usernameInputEl.value.trim()) urlInputEl.value = ''; });
+    urlInputEl.addEventListener('focus', () => { if (usernameInputEl.value.trim() && !urlInputEl.value.trim()) usernameInputEl.value = ''; });
+
+    document.getElementById('analyzeForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = urlInputEl.value.trim() || usernameInputEl.value.trim();
+      if (!val) { showBanner('Enter either a Username or a Profile URL first.', true); return; }
+      runAnalyze(val);
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', () => {
+      if (!currentProfile) { showToast('Analyze a profile first'); return; }
+      const th = currentProfile.tweethunter || {}, sq = currentProfile.squidx || {};
+      const txt = [
+        `XMetrics — @${currentProfile.username}`,
+        `TweetHunter: Views ${th.total_views || '—'} (Avg ${th.avg_views || '—'}, Med ${th.median_views || '—'}) | Eng Rate ${th.engagement_rate || '—'}`,
+        `SquidX: Posts/wk ${sq.posts_per_week || '—'} | Med Views ${sq.median_views || '—'} | Reach ${sq.reach_rate || '—'} | Gap ${sq.longest_gap || '—'}`
+      ].join('\n');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => showToast('Summary copied')).catch(() => {});
+      else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); showToast('Summary copied'); }
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      if (!currentProfile) { showToast('Analyze a profile first'); return; }
+      const blob = new Blob([JSON.stringify(currentProfile, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `xmetrics_${currentProfile.username}.json`; a.click();
+      URL.revokeObjectURL(url); showToast('Exported JSON');
+    });
+
+    // Scroll reveal + progress + parallax + back-to-top
+    const scrollObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.classList.add('in-view');
+        else if (entry.boundingClientRect.top > window.innerHeight * 0.85) entry.target.classList.remove('in-view');
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -25px 0px' });
+    document.querySelectorAll('.scroll-anim').forEach((el) => scrollObserver.observe(el));
+
+    const sp = document.getElementById('scrollProgress'), stb = document.getElementById('scrollTopBtn');
+    const o1 = document.querySelector('.orb-1'), o2 = document.querySelector('.orb-2'), o3 = document.querySelector('.orb-3');
+    let tk = false;
+    function onScroll() {
+      const y = window.scrollY || 0, max = document.documentElement.scrollHeight - window.innerHeight;
+      if (sp) sp.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0) + '%';
+      if (stb) stb.classList.toggle('visible', y > 260);
+      if (o1) o1.style.marginTop = (y * 0.14) + 'px';
+      if (o2) o2.style.marginTop = (-y * 0.1) + 'px';
+      if (o3) o3.style.marginBottom = (y * 0.12) + 'px';
+      tk = false;
+    }
+    window.addEventListener('scroll', () => { if (!tk) { requestAnimationFrame(onScroll); tk = true; } }, { passive: true });
+    onScroll();
+    stb.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+    // Particles
+    (function () {
+      const c = document.getElementById('particlesCanvas'); if (!c) return;
+      const ctx = c.getContext('2d');
+      let w = c.width = window.innerWidth, h = c.height = window.innerHeight;
+      const n = Math.min(48, Math.max(22, Math.floor((w * h) / 28000)));
+      const pts = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3, r: Math.random() * 1.5 + 0.6, a: Math.random() * 0.38 + 0.14 }));
+      window.addEventListener('resize', () => { w = c.width = window.innerWidth; h = c.height = window.innerHeight; }, { passive: true });
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i]; p.x += p.vx; p.y += p.vy;
+          if (p.x < 0 || p.x > w) p.vx *= -1; if (p.y < 0 || p.y > h) p.vy *= -1;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fillStyle = (i % 3 === 0 ? `rgba(232,121,249,${p.a})` : (i % 3 === 1 ? `rgba(251,113,133,${p.a})` : `rgba(244,244,245,${p.a})`)); ctx.fill();
+          for (let j = i + 1; j < pts.length; j++) {
+            const q = pts[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+            if (d < 130) { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.strokeStyle = `rgba(192,38,211,${(1 - d / 130) * 0.16})`; ctx.lineWidth = 0.7; ctx.stroke(); }
+          }
+        }
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
+
+    lucide.createIcons();
+    drawSparkline('sparkPpw', []); drawSparkline('sparkGap', []);
+    renderThCharts({}); renderHeatmap([]); renderWeeklyChart([]); renderCalendar([]); renderViewsPostChart([], 0, ''); renderFormats([]);
+
+    // Smooth trailing cursor spotlight halo
+    (function initCursorHalo() {
+      const halo = document.getElementById('cursorHalo');
+      if (!halo) return;
+      let tx = window.innerWidth / 2, ty = window.innerHeight / 2;
+      let cx = tx, cy = ty;
+      document.addEventListener('mousemove', (e) => {
+        tx = e.clientX;
+        ty = e.clientY;
+        halo.style.opacity = '1';
+      }, { passive: true });
+      document.addEventListener('mouseleave', () => {
+        halo.style.opacity = '0';
+      });
+      function lerp() {
+        cx += (tx - cx) * 0.1;
+        cy += (ty - cy) * 0.1;
+        halo.style.left = cx + 'px';
+        halo.style.top = cy + 'px';
+        requestAnimationFrame(lerp);
+      }
+      requestAnimationFrame(lerp);
+    })();
+
+    // Tactile click ripple on all buttons
+    document.querySelectorAll('button').forEach((btn) => {
+      btn.style.position = btn.style.position || 'relative';
+      btn.style.overflow = 'hidden';
+      btn.addEventListener('click', function (e) {
+        const rect = this.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height);
+        const wave = document.createElement('span');
+        wave.className = 'ripple-wave';
+        wave.style.width = wave.style.height = size + 'px';
+        wave.style.left = (e.clientX - rect.left - size / 2) + 'px';
+        wave.style.top = (e.clientY - rect.top - size / 2) + 'px';
+        this.appendChild(wave);
+        setTimeout(() => wave.remove(), 620);
+      });
+    });
+  </script>
+</body>
+</html>
