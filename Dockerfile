@@ -1,15 +1,8 @@
-FROM python:3.12.16 AS builder
-
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+FROM python:3.12-slim
 WORKDIR /app
-
-
-RUN python -m venv .venv
-COPY requirements.txt ./
-RUN .venv/bin/pip install -r requirements.txt
-FROM python:3.12.16-slim
-WORKDIR /app
-COPY --from=builder /app/.venv .venv/
+ENV PYTHONUNBUFFERED=1
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt gunicorn \
+    && playwright install --with-deps chromium
 COPY . .
-CMD ["/app/.venv/bin/flask", "run", "--host=0.0.0.0", "--port=8080"]
+CMD gunicorn --bind 0.0.0.0:${PORT:-10000} --threads 2 --timeout 300 app:app
